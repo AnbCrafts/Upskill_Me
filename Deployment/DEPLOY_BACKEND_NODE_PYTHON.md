@@ -21,18 +21,33 @@ npm install --production
 # npm run build
 ```
 
-### 🚀 Launching Node.js under PM2
-We pass environment variables directly to PM2:
+---
 
+### 🚀 Launching Node.js: Process Management Options
+Node.js is single-threaded. You have two options for starting your Express backend under PM2 on port `5000`:
+
+#### ⚡ Option 1: Fork Mode (Single-instance - Default)
+Runs your app as a single thread on a single CPU core.
 ```bash
-# Start Node app with custom environment variables
+# Start Node app in fork mode with custom env variables
 PORT=5000 DB_URI="mongodb://localhost:27017/prod" pm2 start index.js --name "node-api-5000"
 
 # Save process settings
 pm2 save
 ```
 
+#### ⚡ Option 2: Cluster Mode (Multi-instance load balancer)
+Spawns multiple instances of your Node app to share the load across all available CPU cores.
+```bash
+# Start Node app in cluster mode scaling to max CPU cores
+PORT=5000 DB_URI="mongodb://localhost:27017/prod" pm2 start index.js -i max --name "node-api-5000"
+
+# Save process settings
+pm2 save
+```
+
 ---
+
 
 ### 🛡️ Deployment Methods
 
@@ -106,27 +121,64 @@ pip install -r requirements.txt
 
 ---
 
-### 🚀 Method 1: Launching Python under PM2
-You can run Python scripts under PM2 by pointing to the virtual environment's binaries:
+### 🚀 Python Application Launching Blueprints
 
+You have multiple options to start, monitor, and scale Python backend applications on a VPS.
+
+---
+
+#### ⚡ Option 1: PM2 Single-Worker (Fork Mode)
+Launches a single ASGI Uvicorn process.
 ```bash
-# Start FastAPI using Uvicorn inside virtual environment under PM2
-pm2 start "venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000" --name "python-api-8000"
+# Start FastAPI under PM2 on port 8000 using a single worker
+pm2 start "venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000" --name "python-api-8000"
 
-# Save PM2 process list
+pm2 save
+```
+
+#### ⚡ Option 2: PM2 Multi-Worker (Uvicorn Native Clustering)
+*Note: PM2's native cluster flag (`-i max`) is built for Node.js and does not scale Python applications. To scale Python under PM2, we pass Uvicorn's native `--workers` parameter. PM2 manages the Uvicorn master process, which automatically forks worker threads internally.*
+```bash
+# Start FastAPI under PM2 running 4 parallel workers on port 8000
+pm2 start "venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 4" --name "python-api-8000"
+
 pm2 save
 ```
 
 ---
 
-### 🚀 Method 2: Launching Python via Systemd Services (Gunicorn/Uvicorn)
-For Python backends, developers prefer **Systemd** (Linux system services) over PM2 because Gunicorn offers advanced process management models.
+#### ⚡ Option 3: Raw Uvicorn (Individual ASGI)
+Best for running asynchronous web frameworks (FastAPI, Starlette) directly from the command line.
+```bash
+# Run raw ASGI server
+venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+```
 
-#### 💡 Choosing Runtimes (Gunicorn, Uvicorn, Eventlet):
-* **Uvicorn (ASGI Server):** Essential for running **Asynchronous** frameworks like FastAPI. High-performance, but lacks process manager properties (it doesn't auto-restart on crashes or load balance by default).
-* **Gunicorn (WSGI Server):** Standard process manager for synchronous frameworks (Django, Flask). It monitors processes, restarts crashed workers, and handles clustering.
-* **The Gold Combination (Gunicorn + Uvicorn Workers):** We run Gunicorn as the master process manager, and instruct it to use **Uvicorn workers** to process asynchronous FastAPI requests.
-* **Eventlet:** Used for concurrent networking (like Socket.io servers in Flask). Uses coroutines instead of standard CPU threads.
+#### ⚡ Option 4: Raw Gunicorn (Individual WSGI)
+Best for running synchronous web frameworks (Django, Flask) directly from the command line, spawning 4 worker processes.
+```bash
+# Run raw WSGI server with 4 workers
+venv/bin/gunicorn main:app --bind 127.0.0.1:8000 --workers 4
+```
+
+#### ⚡ Option 5: Gunicorn + Uvicorn Workers (Combined ASGI - Production Standard)
+Combines Gunicorn's process clustering capabilities with Uvicorn's raw async speed. Spawns 4 workers to run FastAPI.
+```bash
+# Run Gunicorn calling the Uvicorn ASGI worker class
+venv/bin/gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app --bind 127.0.0.1:8000
+```
+
+#### ⚡ Option 6: Gunicorn + Eventlet Workers (Combined WSGI - Real-Time WebSockets)
+Spawns 4 workers utilizing Eventlet's coroutine loop. Best for Flask-SocketIO servers that handle thousands of active TCP socket connections.
+```bash
+# Run Gunicorn using Eventlet worker class
+venv/bin/gunicorn -w 4 -k eventlet main:app --bind 127.0.0.1:8000
+```
+
+---
+
+### 🚀 Production Standard: Launching Python via Systemd Services
+For production Python APIs, it is best practice to run Gunicorn + Uvicorn (Option 5) inside a native Linux **Systemd Service**.
 
 #### 🧱 1. Create the Systemd service configuration
 ```bash
@@ -144,12 +196,13 @@ Group=www-data
 WorkingDirectory=/var/www/python-api
 # Set PATH to virtual environment binaries
 Environment="PATH=/var/www/python-api/venv/bin"
-# ExecStart launches Gunicorn with 4 Uvicorn workers, bound to local port 8000
+# ExecStart launches Gunicorn with 4 Uvicorn workers (Option 5), bound to local port 8000
 ExecStart=/var/www/python-api/venv/bin/gunicorn -w 4 -k uvicorn.workers.UvicornWorker main:app --bind 127.0.0.1:8000
 
 [Install]
 WantedBy=multi-user.target
 ```
+
 
 #### 🧱 2. Control Gunicorn Service
 ```bash
