@@ -110,7 +110,66 @@ SELECT * FROM products WHERE name ILIKE '%head%';
 
 ---
 
-## 5. Production Best Practices & Tuning
+## 5. Where & When to Implement GIN (All Supported Cases + Sample Code)
+
+Use `USING GIN` whenever **one cell contains multiple searchable sub-items** (arrays, JSON, text tokens, or trigrams):
+
+| Data Type / Extension | What Gets Indexed | Operators Accelerated | Sample Code |
+| :--- | :--- | :--- | :--- |
+| **1. Arrays (`TEXT[]`, `INT[]`)** | Every element in the array | `= ANY()`, `@>`, `&&` (overlap) | `CREATE INDEX idx_tags ON products USING GIN (tags);`<br>`SELECT * FROM products WHERE tags && ARRAY['gaming', 'audio'];` |
+| **2. `JSONB`** | Keys, values, or hashed key-value paths | `@>`, `?`, `?&`, `?|`, `@?` | `CREATE INDEX idx_specs ON products USING GIN (specs jsonb_path_ops);`<br>`SELECT * FROM products WHERE specs @> '{"wireless": true}';` |
+| **3. Full-Text (`tsvector`)** | Stemmed root words (*lexemes*) | `@@` | `CREATE INDEX idx_fts ON reviews USING GIN (search_vector);`<br>`SELECT * FROM reviews WHERE search_vector @@ plainto_tsquery('english', 'delivery');` |
+| **4. Plain `TEXT` (`pg_trgm`)** | 3-char trigrams (`' wi'`, `'wir'`, `'ire'`) | `LIKE '%x%'`, `ILIKE '%x%'`, `%` | `CREATE EXTENSION IF NOT EXISTS pg_trgm;`<br>`CREATE INDEX idx_name_trgm ON products USING GIN (name gin_trgm_ops);`<br>`SELECT * FROM products WHERE name ILIKE '%head%';` |
+| **5. Mixed Scalar + GIN (`btree_gin`)** | Scalar value + multi-value tokens together | `=` combined with `@>`, `= ANY()`, `@@` | `CREATE EXTENSION IF NOT EXISTS btree_gin;`<br>`CREATE INDEX idx_cat_tags ON products USING GIN (category, tags);`<br>`SELECT * FROM products WHERE category = 'Audio' AND 'wireless' = ANY(tags);` |
+
+---
+
+## 6. Where NOT to Implement GIN (And What Happens in the Wrong Place!)
+
+Putting a GIN index on the wrong column or query pattern either **throws an error**, **gets silently ignored by the planner**, or **hurts write performance**.
+
+### ❌ Mistake 1: Creating GIN on a Normal Scalar Column (`price`, `id`, `created_at`)
+```sql
+-- ❌ FAILS immediately unless btree_gin extension is installed:
+CREATE INDEX idx_price_gin ON products USING GIN (price);
+-- ERROR: data type numeric has no default operator class for access method "gin"
+```
+* **What happens:** Postgres rejects the `CREATE INDEX` command because scalar numbers/dates don't have sub-elements to invert. Use the default **B-Tree** (`CREATE INDEX idx_price ON products (price);`).
+
+### ❌ Mistake 2: Using GIN for Sorting (`ORDER BY`) or Range Queries (`>`, `<`, `BETWEEN`)
+```sql
+-- ❌ Even with btree_gin, GIN cannot walk rows in sorted order:
+SELECT id, total_amount FROM orders
+WHERE total_amount BETWEEN 1000 AND 15000
+ORDER BY ordered_at DESC;
+```
+* **What happens:** GIN stores an *unordered* set of TIDs per key—it has **no sorted leaf chain** like B+ Tree. Postgres will either **ignore the GIN index** (`Seq Scan`) or do a `Bitmap Index Scan` followed by an expensive full `Sort` step in memory/disk. **Use B-Tree** for ranges and `ORDER BY`.
+
+### ❌ Mistake 3: Using GIN to Speed Up `IS NULL` Queries
+```sql
+-- ❌ GIN cannot accelerate this:
+SELECT * FROM products WHERE tags IS NULL;
+```
+* **What happens:** GIN only indexes extracted non-null elements. Rows with `NULL` (or empty arrays `'{}'`) have **zero entries** in the Entry Tree, so Postgres falls back to a slow **`Seq Scan`**.
+* **Fix:** Create a Partial B-Tree Index instead: `CREATE INDEX idx_null_tags ON products (id) WHERE tags IS NULL;`.
+
+### ❌ Mistake 4: Indexing Low-Selectivity Keys Alone (e.g., 90% of Rows Match)
+```sql
+-- ❌ If 90% of products have "wireless": true:
+SELECT * FROM products WHERE specs @> '{"wireless": true}';
+```
+* **What happens:** Even with a GIN index, the planner calculates that fetching 90% of the table via `Bitmap Heap Scan` is slower than reading the table straight through, so it **skips the GIN index and runs a `Seq Scan`**.
+
+### ❌ Mistake 5: Putting GIN on Heavy-Write / High-Churn Tables
+* **What happens:** If a table receives 10,000 `UPDATE`s/sec on a 100-word `tsvector` or large `JSONB`, every single `UPDATE` causes **write amplification** (updating ~100 index entries instead of 1) and fills the 4 MB `fastupdate` Pending List rapidly—causing **periodic latency spikes** when a random query is forced to flush the Pending List!
+* **Fix:** Keep GIN for **read-heavy / search-heavy** tables, or isolate high-churn counters into separate B-Tree tables.
+
+### ❌ Mistake 6: Using GIN for Geolocation or Overlapping Date Ranges (`tstzrange`)
+* **What happens:** GIN cannot calculate 2D distances or bounding-box overlaps efficiently. Use **GiST** for coordinates/ranges, and **BRIN** for massive append-only timestamp logs.
+
+---
+
+## 7. Production Best Practices & Tuning
 
 1. **Expect `Bitmap Index Scan` + `Bitmap Heap Scan`:**
    * Because a GIN index returns an unordered list of TIDs (and merges multiple Posting Lists for `AND`/`OR`), Postgres almost always uses a **Bitmap Index Scan** followed by a **Bitmap Heap Scan** (sorting TIDs by disk page order to minimize random I/O).
@@ -120,13 +179,13 @@ SELECT * FROM products WHERE name ILIKE '%head%';
      CREATE INDEX CONCURRENTLY idx_reviews_fts ON reviews USING GIN (search_vector);
      ```
 3. **Avoid Indexing Low-Selectivity Keys Alone:**
-   * If 90% of rows contain `"wireless": true`, a GIN scan on just that key still touches 90% of the table—Postgres will rightly prefer a `Seq Scan`. GIN shines when combining keys (`{"wireless": true, "brand": "Sony"}`) or searching rare terms.
+   * GIN shines when combining keys (`{"wireless": true, "brand": "Sony"}`) or searching selective terms.
 4. **Monitor `VACUUM` & `gin_pending_list_limit`:**
    * If read latency spikes occasionally, the Pending List may be flushing during a query. Keep `AUTOVACUUM` healthy or tune `gin_pending_list_limit` (default `4MB`).
 
 ---
 
-## 6. Try It on `postgres_mastery`
+## 8. Try It on `postgres_mastery`
 
 ```sql
 -- Inspect your existing GIN indexes on products and reviews:
