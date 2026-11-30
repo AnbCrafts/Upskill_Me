@@ -30,5 +30,6 @@ PostgreSQL ("Postgres") is the world's most advanced open-source **Object-Relati
 
 * **Start Here (Fundamentals & Comparisons):** [BASICS.md](./BASICS.md) — SQL vs. PostgreSQL, ORDBMS, Pros/Cons, When to Use, Hosting Platforms, Core Types & Syntax.
 * **Mastery & Internals:** [DETAILED_NOTES.md](./DETAILED_NOTES.md) — `tsvector`/`tsquery`, Index Types (B-Tree, GIN, GiST, BRIN), `JSONB`, Arrays, MVCC, Pooling, `EXPLAIN ANALYZE`, Window Functions, Partitioning, `VACUUM`.
-* **Real-World Code & Scenarios:** [EXAMPLES.md](./EXAMPLES.md) — Production SQL recipes for Multi-Tenant SaaS, Full-Text Search, JSONB, Upserts, `FILTER (WHERE ...)`, CTEs, Window Functions & Transactions.
+* **GIN Index Deep Dive:** [GIN_INDEX.md](./GIN_INDEX.md) — Internal architecture (Entry Tree, Posting List/Tree, Pending List), B-Tree vs. B+ Tree vs. GIN, `jsonb_ops` vs. `jsonb_path_ops`, & `pg_trgm`.
+* **Real-World Code & Scenarios:** [EXAMPLES.md](./EXAMPLES.md) — Production SQL recipes for Analytics, Full-Text Search, JSONB, Upserts, `FILTER (WHERE ...)`, CTEs, Window Functions, `EXPLAIN ANALYZE` & Transactions.
 * **Hands-On Practice:** [EXERCISE.md](./EXERCISE.md) — Progressive challenges (Beginner $\rightarrow$ Mastery) with full solutions.
