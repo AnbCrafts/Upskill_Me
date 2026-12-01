@@ -79,23 +79,76 @@ If you already know JavaScript/TypeScript, you already understand 80% of FastAPI
 
 ---
 
-## 4. Your First FastAPI App (5 Lines)
+## 4. Comparison 3: FastAPI vs. Flask
 
-### Setup & Install
-```bash
+| Feature | Flask *(2010)* | FastAPI *(2018)* |
+| :--- | :--- | :--- |
+| **Server Protocol** | **WSGI** (Synchronous — 1 request per thread; blocks while waiting on DB/AI APIs). | **ASGI** (Asynchronous — `async/await`, high concurrency, native SSE & WebSockets). |
+| **Validation** | None built-in (must manually check `request.json` or install Marshmallow). | **Pydantic built-in** (automatic validation + `422` error formatting). |
+| **API Docs (Swagger)** | Must install extra plugins (`flasgger`) and write YAML comments. | **Auto-generated `/docs` & `/redoc`** out of the box. |
+| **Speed** | Slower for I/O-bound workloads (AI APIs, microservices). | **2x–4x faster** on async I/O; comparable to Node.js / Go. |
+| **Best Use Case** | Simple legacy web apps, server-rendered HTML (Jinja2), quick prototypes. | **Modern REST APIs, AI/ML microservices, real-time streaming.** |
+
+---
+
+## 5. Key Python & FastAPI Syntax Explained (For JS/TS Devs)
+
+1. **`BaseModel` (Pydantic):**
+   * Like a **TypeScript `interface` + `Zod` validation** combined. Unlike TypeScript (which disappears at compile time), `BaseModel` validates real JSON at runtime and rejects bad data with `422`.
+2. **List Comprehension (`[p for p in items if ...]`):**
+   * Python's shorthand for JS `.filter()`:
+   ```python
+   # Python:
+   items = [p for p in items if p["category"].lower() == category.lower()]
+   # JS Equivalent:
+   # items = items.filter(p => p.category.toLowerCase() === category.toLowerCase());
+   ```
+3. **List Slicing (`items[:limit]`):**
+   * Identical to JS `items.slice(0, limit)`.
+   * `items[1:3]` $\rightarrow$ `items.slice(1, 3)` | `items[-1]` $\rightarrow$ last element.
+4. **All 4 Meanings of `:` in Python:**
+   * `limit: int = 10` $\rightarrow$ **Type hint** (`limit` is an `int`)
+   * `items[:limit]` $\rightarrow$ **Slice** (from index `0` up to `limit`)
+   * `def health():` / `if x:` $\rightarrow$ **Starts a code block** (replaces `{ }` in JS)
+   * `{"id": 1}` $\rightarrow$ **Dictionary key-value separator**
+5. **What `category: str | None = None` Means:**
+   * Split around `=`:
+     * Before `=` (`category: str | None`) = **Type** (`string` or `null`).
+     * After `=` (`= None`) = **Default value** if not passed in the URL query string.
+
+---
+
+## 6. Step-by-Step Project Setup & Commands (Windows PowerShell)
+
+### Step 1: Create & Activate Virtual Environment (`.venv`)
+```powershell
 mkdir fastapi_practice && cd fastapi_practice
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# Mac/Linux:          source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
+```
+*(If Windows blocks `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then re-run `.\.venv\Scripts\Activate.ps1`.)*
 
-pip install fastapi uvicorn[standard] pydantic
+### Step 2: Create `requirements.txt` & Install
+```text
+fastapi
+uvicorn[standard]
+python-dotenv
+sqlalchemy
+psycopg[binary]
+```
+```powershell
+pip install -r requirements.txt
 ```
 
-### `main.py`
+### Step 3: Create `main.py` & Run
 ```python
 from fastapi import FastAPI
 
 app = FastAPI(title="My First FastAPI Service")
+
+@app.get("/")
+def root():
+    return {"message": "Welcome to FastAPI!", "docs": "/docs"}
 
 @app.get("/health")
 def health_check():
@@ -106,9 +159,9 @@ def read_item(item_id: int, q: str | None = None):
     return {"item_id": item_id, "query": q}
 ```
 
-### Run & Inspect Swagger UI
-```bash
+```powershell
 uvicorn main:app --reload --port 8000
 ```
 * Open **`http://127.0.0.1:8000/docs`** $\rightarrow$ Interactive Swagger UI is generated automatically!
-* Notice: Calling `/items/abc` automatically returns `422 Unprocessable Entity` because `item_id: int` failed runtime validation.
+* Note: Visiting `http://127.0.0.1:8000/` without a `@app.get("/")` route returns `404 Not Found` (which is normal until you define `/`).
+* Calling `/items/abc` automatically returns `422 Unprocessable Entity` because `item_id: int` failed runtime validation.

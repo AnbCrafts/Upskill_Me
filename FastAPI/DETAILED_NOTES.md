@@ -102,21 +102,64 @@ In Express.js, you attach data onto `req.user` via middleware chains. In FastAPI
 
 ---
 
-## 8. FastAPI + PostgreSQL Production Best Practices
+## 8. FastAPI + PostgreSQL Deep Dive (Keywords, Pooling & URLs)
 
-1. **Configure SQLAlchemy Pool for Postgres:**
-   ```python
-   engine = create_engine(
-       DATABASE_URL,
-       pool_size=20,          # Warm persistent connections
-       max_overflow=30,       # Burst capacity under spikes
-       pool_timeout=30,       # Wait max 30s before raising timeout
-       pool_recycle=1800,     # Refresh stale connections every 30m
-       pool_pre_ping=True,    # Verify connection is alive before query
-   )
-   ```
-2. **Cache Expensive Health Checks (`Stampede-Safe TTL Cache`):**
-   * Never run a heavy remote SQL query on every `/api/health` load-balancer ping! Cache the DB probe result in memory for 15 seconds guarded by an `asyncio.Lock()` so 50+ concurrent health pings return in `<5ms` without stampeding the database.
-3. **Production Server Command:**
+### `create_engine(...)` Parameters Explained
+```python
+engine = create_engine(
+    DATABASE_URL,
+    pool_size=10,
+    max_overflow=20,
+    pool_pre_ping=True,
+    pool_recycle=1800,
+)
+```
+
+| Parameter | What It Does | Why & When to Use It |
+| :--- | :--- | :--- |
+| **`DATABASE_URL`** | Connection string (driver, user, password, host, port, DB name). | Points SQLAlchemy to your local or cloud Postgres instance. |
+| **`pool_size=10`** | Keeps **10 warm, persistent connections** open in memory for reuse. | Avoids paying TCP + SSL handshake cost (~300ms+ on cloud) on every HTTP request. |
+| **`max_overflow=20`** | Allows up to **20 extra temporary burst connections** (max 30 total) when all 10 are busy, closing them after the spike. | Handles sudden traffic bursts without wasting permanent Postgres RAM when idle. |
+| **`pool_pre_ping=True`** | Sends a tiny liveness check before reusing a pooled connection; reconnects silently if dead. | Essential for cloud DBs (Neon, RDS, Supabase) that drop idle connections—prevents random `SSL connection closed` errors. |
+| **`pool_recycle=1800`** | Recycles connections older than **1800 seconds (30 min)**. | Prevents cloud firewalls/load balancers from killing stale sockets mid-query. |
+
+### How This Compares to `mongoose.connect(MONGO_URL)` in Node.js
+* `mongoose.connect()` actually creates a hidden connection pool too (default `maxPoolSize: 100`).
+* **Why Postgres needs explicit pool tuning more than MongoDB:** PostgreSQL spawns **1 OS process per connection** (~5–10 MB RAM each), and cloud Postgres tiers enforce strict `max_connections` limits. Tuning `pool_size` + `pool_pre_ping` keeps your app fast and prevents connection exhaustion.
+
+### SQLAlchemy Session & Query Keywords Explained
+| Code / Keyword | Meaning |
+| :--- | :--- |
+| **`SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)`** | Session factory. `autocommit=False` wraps writes in safe ACID transactions until `db.commit()`. `autoflush=False` prevents partial SQL writes mid-function. |
+| **`yield db`** *(in `get_db`)* | Passes a session to your route, pauses until the response finishes, then **always** runs `finally: db.close()` to return the connection to the pool. |
+| **`text("SELECT ...")`** | Required in SQLAlchemy 2.0 for raw SQL strings; pair with `:param` bindings (`{"cat": category}`) to prevent **SQL injection**. |
+| **`.mappings()`** | Converts raw result tuples `(1, 'Keyboard', 4999)` into **key-value dictionaries** (`{"id": 1, "name": "Keyboard"}`) for direct JSON serialization. |
+| **`.all()` / `.first()`** | `.all()` returns a list of all matching rows; `.first()` returns the first row (or `None`). |
+| **`db.commit()`** | Permanently commits an `INSERT`, `UPDATE`, or `DELETE` transaction (`SELECT` queries don't need it). |
+
+### Where to Get Your PostgreSQL `DATABASE_URL`
+* **Local PostgreSQL:**
+  ```env
+  DATABASE_URL=postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/postgres_mastery
+  ```
+  *(Use port `5432` for default Postgres, or `5434` if running a secondary instance. URL-encode special characters in passwords like `@` $\rightarrow$ `%40`.)*
+* **Neon:** Console $\rightarrow$ Connection Details $\rightarrow$ Copy **Pooled connection** URI *(replace `postgresql://` with `postgresql+psycopg://`)*.
+* **Supabase:** Project Settings $\rightarrow$ Database $\rightarrow$ Connection String (URI).
+* **Render / Railway:** Postgres Service $\rightarrow$ Connect / Variables $\rightarrow$ Copy `DATABASE_URL`.
+
+### Health Check & Production Run Tips
+1. **Cache Expensive Health Checks (`Stampede-Safe TTL Cache`):** Never run a remote SQL query on every `/api/health` ping! Cache the DB probe in memory for 15s guarded by `asyncio.Lock()` so concurrent pings return in `<5ms`.
+2. **Production Server Command:**
    * Dev: `uvicorn main:app --reload` *(single process)*
    * Production: `uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4` *(or `gunicorn -k uvicorn.workers.UvicornWorker` on Linux)*.
+
+---
+
+## 9. Microservices vs. MCP (Model Context Protocol)
+
+| Concept | What It Is | When You Need It |
+| :--- | :--- | :--- |
+| **Microservice** | Splitting a monolith into **independent backend services** (e.g., Node.js Auth/Orders Service + FastAPI AI Service) talking via HTTP/gRPC/Queues. | Production scale, mixed language stacks, or isolating GPU/High-RAM AI workloads from your main web API. |
+| **MCP (Model Context Protocol)** | **"USB-C for AI"** — a standardized JSON-RPC 2.0 protocol (`stdio` or HTTP/SSE) exposing **Tools**, **Resources**, and **Prompts** so **AI Agents / IDEs** (Cursor, Claude) can discover & call external systems. | **Only** when an autonomous AI model/agent needs to *discover and decide* which tools to call (DBs, GitHub, Slack, local files). |
+
+> **Important Distinction:** Normal backend AI apps (like *upload audio $\rightarrow$ call Gemini $\rightarrow$ save to Postgres*) **do NOT need MCP** — your FastAPI code talks directly to PostgreSQL via SQLAlchemy and directly to the LLM SDK. MCP is for **agentic tool-use**.

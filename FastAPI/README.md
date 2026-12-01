@@ -27,7 +27,7 @@
 
 ## 📂 Learning Roadmap in This Folder
 
-* **Start Here (Fundamentals & Comparisons):** [BASICS.md](./BASICS.md) — FastAPI vs. Node.js/Express (for AI), Monolith vs. Decoupled AI Microservice Architecture, Python-for-JS-Devs cheat sheet, & first API.
-* **Mastery & Internals:** [DETAILED_NOTES.md](./DETAILED_NOTES.md) — ASGI, `async def` vs `def` threadpool, Pydantic v2, `Depends`, Auth/JWT/RBAC, Background Tasks, SSE Streaming, & PostgreSQL pooling.
+* **Start Here (Fundamentals, Comparisons & Setup):** [BASICS.md](./BASICS.md) — FastAPI vs. Node.js/Express (for AI), Monolith vs. Decoupled AI Microservice, FastAPI vs. Flask, Python-for-JS-Devs syntax (`BaseModel`, list comprehensions, slicing, `:`, `None = None`), & step-by-step setup commands.
+* **Mastery & Internals:** [DETAILED_NOTES.md](./DETAILED_NOTES.md) — ASGI, `async def` vs `def` threadpool, Pydantic v2, `Depends` & `yield`, Auth/RBAC, SSE Streaming, **`create_engine` & SQLAlchemy keywords (`pool_size`, `.mappings()`, `db.commit()`, `DATABASE_URL`)**, & **Microservices vs. MCP**.
 * **Real-World Code & Scenarios:** [EXAMPLES.md](./EXAMPLES.md) — CRUD, Auth/RBAC, PostgreSQL integration, SSE progress streaming, chunked uploads, & Decoupled AI Microservice patterns.
 * **Hands-On Practice:** [EXERCISE.md](./EXERCISE.md) — 6 progressive challenges (Beginner $\rightarrow$ Mastery) with solutions.
