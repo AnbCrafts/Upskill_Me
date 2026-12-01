@@ -28,6 +28,10 @@
 ## 📂 Learning Roadmap in This Folder
 
 * **Start Here (Fundamentals, Comparisons & Setup):** [BASICS.md](./BASICS.md) — FastAPI vs. Node.js/Express (for AI), Monolith vs. Decoupled AI Microservice, FastAPI vs. Flask, Python-for-JS-Devs syntax (`BaseModel`, list comprehensions, slicing, `:`, `None = None`), & step-by-step setup commands.
-* **Mastery & Internals:** [DETAILED_NOTES.md](./DETAILED_NOTES.md) — ASGI, `async def` vs `def` threadpool, Pydantic v2, `Depends` & `yield`, Auth/RBAC, SSE Streaming, **`create_engine` & SQLAlchemy keywords (`pool_size`, `.mappings()`, `db.commit()`, `DATABASE_URL`)**, & **Microservices vs. MCP**.
+* **Mastery & Internals:** [DETAILED_NOTES.md](./DETAILED_NOTES.md) — ASGI, `async def` vs `def` threadpool, Pydantic v2, `Depends` & `yield`, Auth/RBAC, **`create_engine` & SQLAlchemy keywords**, & **Microservices vs. MCP**.
+* **Middleware & CORS:** [MIDDLEWARE_AND_CORS.md](./MIDDLEWARE_AND_CORS.md) — Browser CORS, `OPTIONS` preflight, `CORSMiddleware` (`allow_credentials`), `GZipMiddleware`, `TrustedHostMiddleware`, & Express comparison.
+* **Custom Middlewares:** [CUSTOM_MIDDLEWARE.md](./CUSTOM_MIDDLEWARE.md) — `@app.middleware("http")`, `call_next`, `X-Process-Time`, security headers, short-circuiting, & `Depends()` vs. Middleware.
+* **Background Tasks:** [BACKGROUND_TASKS.md](./BACKGROUND_TASKS.md) — `BackgroundTasks`, `202 Accepted` fire-and-forget, the `get_db()` session-closed gotcha, & `BackgroundTasks` vs. Redis/Celery queues.
+* **SSE Streaming:** [SSE_STREAMING.md](./SSE_STREAMING.md) — `StreamingResponse` (`text/event-stream`), `data: ...\n\n` format, React `EventSource`, Nginx `X-Accel-Buffering: no`, & SSE vs. WebSockets.
 * **Real-World Code & Scenarios:** [EXAMPLES.md](./EXAMPLES.md) — CRUD, Auth/RBAC, PostgreSQL integration, SSE progress streaming, chunked uploads, & Decoupled AI Microservice patterns.
 * **Hands-On Practice:** [EXERCISE.md](./EXERCISE.md) — 6 progressive challenges (Beginner $\rightarrow$ Mastery) with solutions.
