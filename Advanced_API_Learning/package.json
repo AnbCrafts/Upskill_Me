@@ -1,0 +1,36 @@
+{
+  "name": "advanced-api-learning",
+  "version": "1.0.0",
+  "description": "System design & API engineering lab: 4-CRUD MongoDB API with security, reliability, scaling, and benchmarking",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "worker": "node src/worker.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "argon2": "^0.41.1",
+    "bullmq": "^5.34.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.6.0",
+    "helmet": "^8.0.0",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.12.0",
+    "multer": "^1.4.5-lts.1",
+    "pino": "^9.6.0",
+    "pino-http": "^10.3.0",
+    "rate-limit-redis": "^6.0.2",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "autocannon": "^8.0.0",
+    "supertest": "^7.0.0",
+    "vitest": "^2.1.8"
+  }
+}
